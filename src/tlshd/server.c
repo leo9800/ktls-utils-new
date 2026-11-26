@@ -330,11 +330,15 @@ static int tlshd_server_get_truststore(gnutls_certificate_credentials_t cred)
 static int tlshd_server_x509_verify_function(gnutls_session_t session,
 					     struct tlshd_handshake_parms *parms)
 {
+	gnutls_typed_vdata_st data = {
+		.type	= GNUTLS_DT_KEY_PURPOSE_OID,
+		.data	= (void *)GNUTLS_KP_TLS_WWW_CLIENT,
+	};
 	const gnutls_datum_t *peercerts;
 	unsigned int i, status, num_peercerts;
 	int ret;
 
-	ret = gnutls_certificate_verify_peers3(session, NULL, &status);
+	ret = gnutls_certificate_verify_peers(session, &data, 1, &status);
 	switch (ret) {
 	case GNUTLS_E_SUCCESS:
 		break;
@@ -349,10 +353,6 @@ static int tlshd_server_x509_verify_function(gnutls_session_t session,
 		tlshd_log_cert_verification_status(status);
 		goto certificate_error;
 	}
-
-	/* To do: Examine extended key usage information here, if we want
-	 * to get picky. Kernel would have to tell us what to look for
-	 * via a netlink attribute. */
 
 	peercerts = gnutls_certificate_get_peers(session, &num_peercerts);
 	if (!peercerts || num_peercerts == 0) {
