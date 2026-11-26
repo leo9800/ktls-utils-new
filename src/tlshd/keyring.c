@@ -246,6 +246,34 @@ out:
 }
 
 /**
+ * @brief Check that root owns a key
+ * @param[in]     serial  serial number of the key to check
+ *
+ * Any user can create a keyring with a given description, so a
+ * keyring found by name is trusted only when root owns it.
+ *
+ * @retval true   The key is owned by uid 0
+ * @retval false  The key is owned by another user, or the check failed
+ */
+static bool tlshd_keyring_owned_by_root(key_serial_t serial)
+{
+	unsigned long uid;
+	char *desc, *p;
+	bool ret = false;
+
+	/* The description has the form "type;uid;gid;perm;description" */
+	if (keyctl_describe_alloc(serial, &desc) < 0)
+		return false;
+	p = strchr(desc, ';');
+	if (p) {
+		uid = strtoul(p + 1, &p, 10);
+		ret = (*p == ';' && uid == 0);
+	}
+	free(desc);
+	return ret;
+}
+
+/**
  * @brief Link a named keyring into one of the caller's keyrings
  * @param[in]     keyring  name of the keyring to be linked
  * @param[in]     dest     KEY_SPEC_SESSION_KEYRING or KEY_SPEC_PROCESS_KEYRING
@@ -270,6 +298,12 @@ int tlshd_keyring_link(const char *keyring, key_serial_t dest)
 	serial = find_key_by_type_and_desc("keyring", keyring, 0);
 	if (serial == -1) {
 		tlshd_log_debug("Failed to find keyring '%s'\n", keyring);
+		return -1;
+	}
+	/* User space cannot create a keyring whose name starts with '.' */
+	if (keyring[0] != '.' && !tlshd_keyring_owned_by_root(serial)) {
+		tlshd_log_error("Keyring '%s' (%lx) is not owned by root\n",
+				keyring, serial);
 		return -1;
 	}
 
