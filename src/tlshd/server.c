@@ -487,7 +487,9 @@ static void tlshd_tls13_server_x509_handshake(struct tlshd_handshake_parms *parm
 		}
 	}
 
-	tlshd_tags_match_session(session);
+	/* Assign tags only to a peer whose certificate was verified */
+	if (!parms->session_status && parms->remote_peerids->len)
+		tlshd_tags_match_session(session);
 
 out_deinit_session:
 	gnutls_deinit(session);
