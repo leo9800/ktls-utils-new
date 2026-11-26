@@ -727,17 +727,12 @@ static int tlshd_quic_server_psk_cb(gnutls_session_t session, const char *userna
 	key_serial_t psk;
 	long ret;
 
-	ret = tlshd_server_psk_search("psk", username);
-	if (ret >= 0)
-		goto found;
-
-	ret = tlshd_server_psk_search("user", username);
+	ret = tlshd_server_psk_search(TLS_DEFAULT_PSK_TYPE, username);
 	if (ret < 0) {
 		tlshd_log_error("key search error %d %s", errno, username);
 		return -1;
 	}
 
-found:
 	psk = (key_serial_t)ret;
 	if (!tlshd_keyring_get_psk_key(psk, key)) {
 		tlshd_log_error("key load error %d", errno);
