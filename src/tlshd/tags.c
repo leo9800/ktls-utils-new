@@ -1559,7 +1559,7 @@ tlshd_tags_filter_type_match_x509_tbs_validity_notbefore(struct tlshd_tags_filte
 		goto deinit;
 	}
 
-	res = (filter->fi_time >= activation_time);
+	res = (activation_time >= filter->fi_time);
 
 	tlshd_log_debug("Filter '%s' %s validity.notBefore '%s'",
 			filter->fi_name,
@@ -1595,7 +1595,7 @@ tlshd_tags_filter_type_match_x509_tbs_validity_notafter(struct tlshd_tags_filter
 		goto deinit;
 	}
 
-	res = (filter->fi_time <= expiration_time);
+	res = (expiration_time <= filter->fi_time);
 
 	tlshd_log_debug("Filter '%s' %s validity.notAfter '%s'",
 			filter->fi_name,
