@@ -1515,6 +1515,12 @@ tlshd_tags_filter_type_match_x509_tbs_issuer(struct tlshd_tags_filter *filter,
 		tlshd_log_gnutls_error(ret);
 		goto deinit;
 	}
+	if (!g_utf8_validate((const gchar *)dn.data, dn.size, NULL)) {
+		tlshd_log_debug("Filter '%s' did not match: issuer is not valid UTF-8",
+				filter->fi_name);
+		gnutls_free(dn.data);
+		goto deinit;
+	}
 
 #ifdef HAVE_GLIB_G_PATTERN_SPEC_MATCH
 	res = g_pattern_spec_match(filter->fi_pattern_spec, dn.size,
@@ -1629,6 +1635,12 @@ tlshd_tags_filter_type_match_x509_tbs_subject(struct tlshd_tags_filter *filter,
 	ret = gnutls_x509_crt_get_dn3(peercert, &dn, 0);
 	if (ret != GNUTLS_E_SUCCESS) {
 		tlshd_log_gnutls_error(ret);
+		goto deinit;
+	}
+	if (!g_utf8_validate((const gchar *)dn.data, dn.size, NULL)) {
+		tlshd_log_debug("Filter '%s' did not match: subject is not valid UTF-8",
+				filter->fi_name);
+		gnutls_free(dn.data);
 		goto deinit;
 	}
 
