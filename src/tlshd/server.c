@@ -294,8 +294,10 @@ static int tlshd_server_get_truststore(gnutls_certificate_credentials_t cred)
 		free(pathname);
 	} else
 		ret = gnutls_certificate_set_x509_system_trust(cred);
-	if (ret < 0)
+	if (ret < 0) {
+		tlshd_log_gnutls_error(ret);
 		return ret;
+	}
 	tlshd_log_debug("System trust: Loaded %d certificate(s).", ret);
 
 	if (tlshd_config_get_crl(PEER_TYPE_SERVER, &pathname)) {
