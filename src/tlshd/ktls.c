@@ -357,10 +357,12 @@ static int tlshd_set_record_size(gnutls_session_t session)
 	uint16_t max_send_size = limit;
 	int ret;
 
-	/* For TLS 1.3 kernel expects us to account for the ContentType */
-	if (gnutls_protocol_get_version(session) == GNUTLS_TLS1_3)
-		max_send_size -= 1;
-
+	/*
+	 * For TLS 1.3 the kernel expects the limit to exclude the
+	 * ContentType octet. GnuTLS subtracts the octet from a
+	 * negotiated record_size_limit. The 2^14 default needs no
+	 * adjustment.
+	 */
 	ret = setsockopt(gnutls_transport_get_int(session), SOL_TLS,
 			 TLS_TX_MAX_PAYLOAD_LEN, &max_send_size, sizeof(max_send_size));
 	if (ret < 0 && errno == ENOPROTOOPT && limit >= TLSHD_MAX_PLAINTEXT) {
