@@ -347,25 +347,58 @@ static bool tlshd_set_chacha20_poly1305_info(gnutls_session_t session, int sock,
 }
 #endif
 
-#if defined(HAVE_GNUTLS_RECORD_GET_MAX_SEND_SIZE) && defined(HAVE_TLS_TX_MAX_PAYLOAD_LEN)
+#if defined(HAVE_GNUTLS_RECORD_GET_MAX_SEND_SIZE)
+/* RFC 8446, Section 5.1: largest TLSPlaintext.fragment */
+#define TLSHD_MAX_PLAINTEXT	16384
+
+#if defined(HAVE_TLS_TX_MAX_PAYLOAD_LEN)
 static int tlshd_set_record_size(gnutls_session_t session)
 {
-	uint16_t max_send_size;
+	size_t limit = gnutls_record_get_max_send_size(session);
+	uint16_t max_send_size = limit;
 	int ret;
 
-	max_send_size = gnutls_record_get_max_send_size(session);
-	/* For TLS 1.3 kernel expects us to account for the ContentType */
-	if (gnutls_protocol_get_version(session) == GNUTLS_TLS1_3)
-		max_send_size -= 1;
-
+	/*
+	 * For TLS 1.3 the kernel expects the limit to exclude the
+	 * ContentType octet. GnuTLS subtracts the octet from a
+	 * negotiated record_size_limit. The 2^14 default needs no
+	 * adjustment.
+	 */
 	ret = setsockopt(gnutls_transport_get_int(session), SOL_TLS,
 			 TLS_TX_MAX_PAYLOAD_LEN, &max_send_size, sizeof(max_send_size));
+	if (ret < 0 && errno == ENOPROTOOPT && limit >= TLSHD_MAX_PLAINTEXT) {
+		/*
+		 * The kernel predates TLS_TX_MAX_PAYLOAD_LEN. It sends
+		 * records of up to 2^14 bytes, which the peer accepts
+		 * because it did not ask for a smaller record size limit.
+		 */
+		tlshd_log_debug("kernel does not support TLS_TX_MAX_PAYLOAD_LEN");
+		return 0;
+	}
+	if (ret < 0 && errno == ENOPROTOOPT) {
+		tlshd_log_error("Record payload limit %zu requires TLS_TX_MAX_PAYLOAD_LEN, which the kernel does not support",
+				limit);
+		return ret;
+	}
 	if (ret < 0)
 		tlshd_log_perror("setsockopt (TLS_TX_MAX_PAYLOAD_LEN)");
 
 	return ret;
 }
-#endif
+#else
+static int tlshd_set_record_size(gnutls_session_t session)
+{
+	size_t limit = gnutls_record_get_max_send_size(session);
+
+	/* Without TLS_TX_MAX_PAYLOAD_LEN, the kernel sends 2^14-byte records */
+	if (limit >= TLSHD_MAX_PLAINTEXT)
+		return 0;
+	tlshd_log_error("Record payload limit %zu requires TLS_TX_MAX_PAYLOAD_LEN, which tlshd was built without",
+			limit);
+	return -1;
+}
+#endif /* HAVE_TLS_TX_MAX_PAYLOAD_LEN */
+#endif /* HAVE_GNUTLS_RECORD_GET_MAX_SEND_SIZE */
 
 /**
  * @brief Initialize a socket for use by kTLS
@@ -383,7 +416,7 @@ unsigned int tlshd_initialize_ktls(gnutls_session_t session)
 		return EIO;
 	}
 
-#if defined(HAVE_GNUTLS_RECORD_GET_MAX_SEND_SIZE) && defined(HAVE_TLS_TX_MAX_PAYLOAD_LEN)
+#if defined(HAVE_GNUTLS_RECORD_GET_MAX_SEND_SIZE)
 	if (tlshd_set_record_size(session) < 0)
 		return EIO;
 #endif
