@@ -368,6 +368,16 @@ tlshd_x509_retrieve_key_cb(gnutls_session_t session,
 static int tlshd_client_verify_peer(gnutls_session_t session,
 				    struct tlshd_handshake_parms *parms)
 {
+	gnutls_typed_vdata_st data[2] = {
+		{
+			.type	= GNUTLS_DT_KEY_PURPOSE_OID,
+			.data	= (void *)GNUTLS_KP_TLS_WWW_SERVER,
+		},
+		{
+			.type	= GNUTLS_DT_DNS_HOSTNAME,
+			.data	= (void *)parms->peername,
+		},
+	};
 	unsigned int status;
 	int ret, dane;
 
@@ -377,8 +387,8 @@ static int tlshd_client_verify_peer(gnutls_session_t session,
 	if (dane > 0)
 		return GNUTLS_E_SUCCESS;
 
-	ret = gnutls_certificate_verify_peers3(session, parms->peername,
-					       &status);
+	ret = gnutls_certificate_verify_peers(session, data,
+					      parms->peername ? 2 : 1, &status);
 	if (ret != GNUTLS_E_SUCCESS) {
 		tlshd_log_gnutls_error(ret);
 		return GNUTLS_E_CERTIFICATE_ERROR;

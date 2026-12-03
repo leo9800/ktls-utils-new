@@ -741,12 +741,9 @@ static void tlshd_quic_recv_session_ticket(struct tlshd_quic_conn *conn)
 void tlshd_quic_start_handshake(struct tlshd_quic_conn *conn)
 {
 	int ret, sockfd = conn->parms->sockfd;
-	struct timeval tv = {1, 0};
 	struct tlshd_quic_msg *msg;
+	struct timeval tv;
 	fd_set readfds;
-
-	FD_ZERO(&readfds);
-	FD_SET(sockfd, &readfds);
 
 	if (tlshd_quic_session_configure(conn)) {
 		conn->errcode = EACCES;
@@ -775,6 +772,11 @@ void tlshd_quic_start_handshake(struct tlshd_quic_conn *conn)
 	}
 
 	while (!quic_handshake_completed(conn)) {
+		/* select() modifies readfds and tv on return */
+		FD_ZERO(&readfds);
+		FD_SET(sockfd, &readfds);
+		tv.tv_sec = 1;
+		tv.tv_usec = 0;
 		ret = select(sockfd + 1, &readfds, NULL,  NULL, &tv);
 		if (ret < 0) {
 			conn->errcode = errno;

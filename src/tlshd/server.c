@@ -294,8 +294,10 @@ static int tlshd_server_get_truststore(gnutls_certificate_credentials_t cred)
 		free(pathname);
 	} else
 		ret = gnutls_certificate_set_x509_system_trust(cred);
-	if (ret < 0)
+	if (ret < 0) {
+		tlshd_log_gnutls_error(ret);
 		return ret;
+	}
 	tlshd_log_debug("System trust: Loaded %d certificate(s).", ret);
 
 	if (tlshd_config_get_crl(PEER_TYPE_SERVER, &pathname)) {
@@ -330,11 +332,15 @@ static int tlshd_server_get_truststore(gnutls_certificate_credentials_t cred)
 static int tlshd_server_x509_verify_function(gnutls_session_t session,
 					     struct tlshd_handshake_parms *parms)
 {
+	gnutls_typed_vdata_st data = {
+		.type	= GNUTLS_DT_KEY_PURPOSE_OID,
+		.data	= (void *)GNUTLS_KP_TLS_WWW_CLIENT,
+	};
 	const gnutls_datum_t *peercerts;
 	unsigned int i, status, num_peercerts;
 	int ret;
 
-	ret = gnutls_certificate_verify_peers3(session, NULL, &status);
+	ret = gnutls_certificate_verify_peers(session, &data, 1, &status);
 	switch (ret) {
 	case GNUTLS_E_SUCCESS:
 		break;
@@ -349,10 +355,6 @@ static int tlshd_server_x509_verify_function(gnutls_session_t session,
 		tlshd_log_cert_verification_status(status);
 		goto certificate_error;
 	}
-
-	/* To do: Examine extended key usage information here, if we want
-	 * to get picky. Kernel would have to tell us what to look for
-	 * via a netlink attribute. */
 
 	peercerts = gnutls_certificate_get_peers(session, &num_peercerts);
 	if (!peercerts || num_peercerts == 0) {
@@ -485,7 +487,9 @@ static void tlshd_tls13_server_x509_handshake(struct tlshd_handshake_parms *parm
 		}
 	}
 
-	tlshd_tags_match_session(session);
+	/* Assign tags only to a peer whose certificate was verified */
+	if (!parms->session_status && parms->remote_peerids->len)
+		tlshd_tags_match_session(session);
 
 out_deinit_session:
 	gnutls_deinit(session);
@@ -725,17 +729,12 @@ static int tlshd_quic_server_psk_cb(gnutls_session_t session, const char *userna
 	key_serial_t psk;
 	long ret;
 
-	ret = tlshd_server_psk_search("psk", username);
-	if (ret >= 0)
-		goto found;
-
-	ret = tlshd_server_psk_search("user", username);
+	ret = tlshd_server_psk_search(TLS_DEFAULT_PSK_TYPE, username);
 	if (ret < 0) {
 		tlshd_log_error("key search error %d %s", errno, username);
 		return -1;
 	}
 
-found:
 	psk = (key_serial_t)ret;
 	if (!tlshd_keyring_get_psk_key(psk, key)) {
 		tlshd_log_error("key load error %d", errno);

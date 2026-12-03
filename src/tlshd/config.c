@@ -465,11 +465,6 @@ bool tlshd_config_get_truststore(int peer_type, char **bundle)
 					 "x509.truststore", NULL);
 	if (!pathname)
 		return false;
-	if (access(pathname, F_OK)) {
-		tlshd_log_debug("tlshd cannot access \"%s\"", pathname);
-		g_free(pathname);
-		return false;
-	}
 
 	*bundle = strdup(pathname);
 	g_free(pathname);
@@ -502,11 +497,6 @@ bool tlshd_config_get_crl(int peer_type, char **result)
 					 "x509.crl", NULL);
 	if (!pathname)
 		return false;
-	if (access(pathname, F_OK)) {
-		tlshd_log_debug("tlshd cannot access \"%s\"", pathname);
-		g_free(pathname);
-		return false;
-	}
 
 	*result = strdup(pathname);
 	g_free(pathname);
