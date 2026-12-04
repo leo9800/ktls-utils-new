@@ -571,8 +571,10 @@ static int tlshd_gnutls_priority_init_list(const unsigned int *ciphers,
 			skip_sha384 = true;
 		if (ciphers[i] == GNUTLS_CIPHER_AES_128_CCM)
 			skip_sha384 = true;
+		if (ciphers[i] == GNUTLS_CIPHER_AES_128_CCM_8)
+			skip_sha384 = true;
 		if (ciphers[i] == GNUTLS_CIPHER_CHACHA20_POLY1305)
-			skip_sha256 = true;
+			skip_sha384 = true;
 		if (!skip_sha256) {
 			pstring_sha256 = tlshd_cipher_string_emit(pstring_sha256, ciphers[i]);
 			if (!pstring_sha256) {
