@@ -146,6 +146,7 @@ static void tlshd_config_apply(void)
 					      "keyrings", &length, NULL);
 	if (keyrings) {
 		for (i = 0; i < length; i++) {
+			g_strstrip(keyrings[i]);
 			if (!strcmp(keyrings[i], ".nvme"))
 				continue;
 			if (!strcmp(keyrings[i], ".nfs"))
