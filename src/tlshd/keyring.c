@@ -282,10 +282,9 @@ static bool tlshd_keyring_owned_by_root(key_serial_t serial)
  * shares the session. A link into the process keyring is private to
  * the calling process and is released when the process exits.
  *
- * @retval 0   Success
- * @retval -1  Failure
+ * @returns the serial number of the linked keyring, or -1 on failure.
  */
-int tlshd_keyring_link(const char *keyring, key_serial_t dest)
+key_serial_t tlshd_keyring_link(const char *keyring, key_serial_t dest)
 {
 	key_serial_t serial;
 	long ret;
@@ -316,5 +315,5 @@ int tlshd_keyring_link(const char *keyring, key_serial_t dest)
 
 	tlshd_log_debug("Keyring '%s' linked into our %s keyring.\n", keyring,
 			dest == KEY_SPEC_SESSION_KEYRING ? "session" : "process");
-	return 0;
+	return serial;
 }

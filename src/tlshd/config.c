@@ -74,16 +74,56 @@ static GKeyFile *tlshd_configuration;
 static gchar *tlshd_config_pathname;
 
 /**
+ * @var GArray *tlshd_session_keyrings
+ * Serial numbers of the configured keyrings on the session keyring
+ */
+static GArray *tlshd_session_keyrings;
+
+/**
+ * @brief Unlink keyrings that the configuration no longer lists
+ * @param[in]     old  serial numbers linked by the previous apply
+ * @param[in]     new  serial numbers linked by the current apply
+ */
+static void tlshd_config_unlink_keyrings(const GArray *old, const GArray *new)
+{
+	guint i, j;
+
+	for (i = 0; i < old->len; i++) {
+		key_serial_t serial = g_array_index(old, key_serial_t, i);
+
+		for (j = 0; j < new->len; j++)
+			if (g_array_index(new, key_serial_t, j) == serial)
+				break;
+		if (j < new->len)
+			continue;
+
+		/*
+		 * ENOENT: linking a new keyring with the same description
+		 * has already displaced this one.
+		 */
+		if (keyctl_unlink(serial, KEY_SPEC_SESSION_KEYRING) < 0 &&
+		    errno != ENOENT)
+			tlshd_log_error("Failed to unlink keyring %x: %s",
+					serial, strerror(errno));
+		else
+			tlshd_log_debug("Keyring %x unlinked from our session keyring.",
+					serial);
+	}
+}
+
+/**
  * @brief Apply settings from the current configuration
  *
- * Updates debug levels and links keyrings based on the current
+ * Updates debug levels and keyring links based on the current
  * tlshd_configuration. Called after loading or reloading the
  * configuration file.
  */
 static void tlshd_config_apply(void)
 {
+	key_serial_t serial;
 	gchar **keyrings;
 	gsize i, length;
+	GArray *linked;
 	gint tmp;
 
 	/*
@@ -100,6 +140,7 @@ static void tlshd_config_apply(void)
 				     "delay_done", NULL);
 	tlshd_delay_done = tmp > 0 ? (unsigned int)tmp : 0;
 
+	linked = g_array_new(FALSE, FALSE, sizeof(key_serial_t));
 	keyrings = g_key_file_get_string_list(tlshd_configuration,
 					      "authenticate",
 					      "keyrings", &length, NULL);
@@ -111,11 +152,18 @@ static void tlshd_config_apply(void)
 				continue;
 			if (!strcmp(keyrings[i], ".nfsd"))
 				continue;
-			tlshd_keyring_link(keyrings[i],
-					   KEY_SPEC_SESSION_KEYRING);
+			serial = tlshd_keyring_link(keyrings[i],
+						    KEY_SPEC_SESSION_KEYRING);
+			if (serial != -1)
+				g_array_append_val(linked, serial);
 		}
 		g_strfreev(keyrings);
 	}
+	if (tlshd_session_keyrings) {
+		tlshd_config_unlink_keyrings(tlshd_session_keyrings, linked);
+		g_array_free(tlshd_session_keyrings, TRUE);
+	}
+	tlshd_session_keyrings = linked;
 	/*
 	 * The ".nvme" keyring cannot be disabled. The ".nfs" and ".nfsd"
 	 * keyrings are linked by each handshake child that needs them.
@@ -293,6 +341,10 @@ bool tlshd_config_init(const gchar *pathname)
  */
 void tlshd_config_shutdown(void)
 {
+	if (tlshd_session_keyrings) {
+		g_array_free(tlshd_session_keyrings, TRUE);
+		tlshd_session_keyrings = NULL;
+	}
 	g_key_file_free(tlshd_configuration);
 	g_free(tlshd_config_pathname);
 	tlshd_config_pathname = NULL;
