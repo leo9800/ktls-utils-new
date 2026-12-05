@@ -1505,6 +1505,7 @@ tlshd_tags_filter_type_match_x509_tbs_issuer(struct tlshd_tags_filter *filter,
 	gnutls_x509_crt_t peercert;
 	gnutls_datum_t dn;
 	bool res = false;
+	gchar *desc;
 	int ret;
 
 	if (!tlshd_tags_get_peer_x509_cert(session, &peercert))
@@ -1530,10 +1531,12 @@ tlshd_tags_filter_type_match_x509_tbs_issuer(struct tlshd_tags_filter *filter,
 			      (const gchar *)dn.data, NULL);
 #endif
 
+	desc = g_strescape((const gchar *)dn.data, NULL);
 	tlshd_log_debug("Filter '%s' %s issuer '%s'",
 			filter->fi_name,
 			res ? "matched" : "did not match",
-			dn.data);
+			desc);
+	g_free(desc);
 	gnutls_free(dn.data);
 deinit:
 	gnutls_x509_crt_deinit(peercert);
@@ -1627,6 +1630,7 @@ tlshd_tags_filter_type_match_x509_tbs_subject(struct tlshd_tags_filter *filter,
 	gnutls_x509_crt_t peercert;
 	gnutls_datum_t dn;
 	bool res = false;
+	gchar *desc;
 	int ret;
 
 	if (!tlshd_tags_get_peer_x509_cert(session, &peercert))
@@ -1652,10 +1656,12 @@ tlshd_tags_filter_type_match_x509_tbs_subject(struct tlshd_tags_filter *filter,
 			      (const gchar *)dn.data, NULL);
 #endif
 
+	desc = g_strescape((const gchar *)dn.data, NULL);
 	tlshd_log_debug("Filter '%s' %s subject '%s'",
 			filter->fi_name,
 			res ? "matched" : "did not match",
-			dn.data);
+			desc);
+	g_free(desc);
 	gnutls_free(dn.data);
 deinit:
 	gnutls_x509_crt_deinit(peercert);
