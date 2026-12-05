@@ -480,7 +480,12 @@ static void tlshd_tls13_server_x509_handshake(struct tlshd_handshake_parms *parm
 					       GNUTLS_X509_FMT_DER);
 			if (gnutls_x509_crt_print(cert, GNUTLS_CRT_PRINT_ONELINE,
 						  &cinfo) == 0) {
-				tlshd_log_debug("Peer certificate: %s", cinfo.data);
+				gchar *desc;
+
+				desc = g_strescape((const gchar *)cinfo.data,
+						   NULL);
+				tlshd_log_debug("Peer certificate: %s", desc);
+				g_free(desc);
 				gnutls_free(cinfo.data);
 			}
 			gnutls_x509_crt_deinit(cert);
