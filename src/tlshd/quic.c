@@ -677,7 +677,7 @@ static void tlshd_quic_recv_session_ticket(struct tlshd_quic_conn *conn)
 	unsigned int len;
 	size_t size;
 
-	if (conn->is_serv || !conn->recv_ticket)
+	if (conn->errcode || conn->is_serv || !conn->recv_ticket)
 		return;
 
 	for (i = 0; i < 10 * conn->recv_ticket; i++) { /* wait and try for conn->recv_ticket secs */
