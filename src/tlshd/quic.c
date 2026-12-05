@@ -36,54 +36,37 @@
 
 #ifdef HAVE_GNUTLS_QUIC
 /**
- * @brief Callback to handle a timer expiry
- * @param[in,out] arg  user data
- */
-static void quic_timer_handler(union sigval arg)
-{
-	struct tlshd_quic_conn *conn = arg.sival_ptr;
-
-	tlshd_log_error("conn timeout error %d", ETIMEDOUT);
-	conn->errcode = ETIMEDOUT;
-}
-
-/**
- * @brief Set a handshake timer
+ * @brief Set the handshake deadline
  * @param[in,out] conn  QUIC handshake context
  *
- * @retval 0   Timer configured successfully
- * @retval -1  Failed to configure timer
+ * A timeout of zero leaves the handshake without a deadline.
  */
-static int quic_conn_setup_timer(struct tlshd_quic_conn *conn)
+static void quic_conn_set_deadline(struct tlshd_quic_conn *conn)
 {
-	uint64_t msec = conn->parms->timeout_ms;
-	struct itimerspec its = {};
-	struct sigevent sev = {};
+	gint64 msec = conn->parms->timeout_ms;
 
-	sev.sigev_notify = SIGEV_THREAD;
-	sev.sigev_notify_function = quic_timer_handler;
-	sev.sigev_value.sival_ptr = conn;
-	if (timer_create(CLOCK_REALTIME, &sev, &conn->timer)) {
-		tlshd_log_error("timer creation error %d", errno);
-		return -1;
-	}
-
-	its.it_value.tv_sec  = msec / 1000;
-	its.it_value.tv_nsec = (msec % 1000) * 1000000;
-	if (timer_settime(conn->timer, 0, &its, NULL)) {
-		tlshd_log_error("timer setup error %d", errno);
-		return -1;
-	}
-	return 0;
+	if (msec)
+		conn->deadline = g_get_monotonic_time() + msec * 1000;
 }
 
 /**
- * @brief Delete a handshake timer
- * @param[in,out] conn  QUIC handshake context
+ * @brief Compute how long to wait for the next handshake message
+ * @param[in]     conn  QUIC handshake context
+ * @param[out]    tv    One second, or less if the deadline is nearer
  */
-static void quic_conn_delete_timer(struct tlshd_quic_conn *conn)
+static void quic_conn_wait_time(const struct tlshd_quic_conn *conn,
+				struct timeval *tv)
 {
-	timer_delete(conn->timer);
+	gint64 usec = G_USEC_PER_SEC;
+
+	if (conn->deadline) {
+		/* CLAMP() evaluates its arguments more than once */
+		gint64 left = conn->deadline - g_get_monotonic_time();
+
+		usec = CLAMP(left, 0, G_USEC_PER_SEC);
+	}
+	tv->tv_sec = usec / G_USEC_PER_SEC;
+	tv->tv_usec = usec % G_USEC_PER_SEC;
 }
 
 /**
@@ -537,13 +520,21 @@ static int quic_handshake_recvmsg(int sockfd, struct tlshd_quic_msg *msg)
 
 /**
  * @brief Predicate: Has the QUIC handshake completed
- * @param[in]     conn     QUIC handshake context
+ * @param[in,out] conn     QUIC handshake context
  *
- * @retval true   The handshake completed
- * @retval false  The handshake has not completed
+ * Sets conn->errcode to ETIMEDOUT if the deadline has passed on an
+ * unfinished handshake.
+ *
+ * @retval true   The handshake completed or failed
+ * @retval false  The handshake is still in progress
  */
-static bool quic_handshake_completed(const struct tlshd_quic_conn *conn)
+static bool quic_handshake_completed(struct tlshd_quic_conn *conn)
 {
+	if (!conn->completed && !conn->errcode && conn->deadline &&
+	    g_get_monotonic_time() >= conn->deadline) {
+		tlshd_log_error("conn timeout error %d", ETIMEDOUT);
+		conn->errcode = ETIMEDOUT;
+	}
 	return conn->completed || conn->errcode;
 }
 
@@ -613,10 +604,7 @@ int tlshd_quic_conn_create(struct tlshd_quic_conn **conn_p, struct tlshd_handsha
 		goto err;
 	}
 
-	if (quic_conn_setup_timer(conn)) {
-		ret = -errno;
-		goto err;
-	}
+	quic_conn_set_deadline(conn);
 
 	*conn_p = conn;
 	return 0;
@@ -639,7 +627,6 @@ void tlshd_quic_conn_destroy(struct tlshd_quic_conn *conn)
 		msg = conn->send_list;
 	}
 
-	quic_conn_delete_timer(conn);
 	gnutls_deinit(conn->session);
 	free(conn);
 }
@@ -775,8 +762,7 @@ void tlshd_quic_start_handshake(struct tlshd_quic_conn *conn)
 		/* select() modifies readfds and tv on return */
 		FD_ZERO(&readfds);
 		FD_SET(sockfd, &readfds);
-		tv.tv_sec = 1;
-		tv.tv_usec = 0;
+		quic_conn_wait_time(conn, &tv);
 		ret = select(sockfd + 1, &readfds, NULL,  NULL, &tv);
 		if (ret < 0) {
 			conn->errcode = errno;

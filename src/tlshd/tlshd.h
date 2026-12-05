@@ -231,7 +231,7 @@ struct tlshd_quic_conn {
 	uint8_t cert_req:2;
 	uint8_t is_serv:1;
 	uint32_t errcode;
-	timer_t timer;
+	gint64 deadline;	/* g_get_monotonic_time() units, 0 if none */
 
 	struct tlshd_quic_msg *send_list;
 	struct tlshd_quic_msg *send_last;
