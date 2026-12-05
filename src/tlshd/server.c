@@ -543,8 +543,11 @@ static int tlshd_server_psk_cb(gnutls_session_t session,
 
 	ret = tlshd_server_psk_search(TLS_DEFAULT_PSK_TYPE, username);
 	if (ret < 0) {
+		gchar *identity = g_strescape(username, NULL);
+
 		tlshd_log_error("failed to search '%s' key '%s'",
-				TLS_DEFAULT_PSK_TYPE, username);
+				TLS_DEFAULT_PSK_TYPE, identity);
+		g_free(identity);
 		return -1;
 	}
 
@@ -731,7 +734,11 @@ static int tlshd_quic_server_psk_cb(gnutls_session_t session, const char *userna
 
 	ret = tlshd_server_psk_search(TLS_DEFAULT_PSK_TYPE, username);
 	if (ret < 0) {
-		tlshd_log_error("key search error %d %s", errno, username);
+		int err = errno;
+		gchar *identity = g_strescape(username, NULL);
+
+		tlshd_log_error("key search error %d %s", err, identity);
+		g_free(identity);
 		return -1;
 	}
 
