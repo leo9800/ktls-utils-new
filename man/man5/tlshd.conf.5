@@ -39,10 +39,10 @@ The configuration file is considered a trusted source of information.
 .P
 The
 .B tlshd
-program reads this file once when it is launched.
-Thus changes made in this file take effect only when the
-.B tlshd
-program is restarted.
+program reads this file when it is launched, and reads it again
+when it receives SIGHUP or SIGUSR1.
+See
+.BR tlshd (8).
 If this file does not exist, the
 .B tlshd
 program exits immediately.
